@@ -164,8 +164,9 @@ namespace BlobDesk
                     if (login) identity.Login();
                     return store.List("");
                 });
-                Local.SaveSettings(store.Endpoint,identity.Tenant);
-                endpoint = store.Endpoint; tenant = identity.Tenant; files = new Files(store); clipId = null;
+                string tenantSetting = String.IsNullOrWhiteSpace(tenantId) ? "" : identity.Tenant;
+                Local.SaveSettings(store.Endpoint,tenantSetting);
+                endpoint = store.Endpoint; tenant = tenantSetting; files = new Files(store); clipId = null;
                 account.Text = identity.Actor + "     |     " + endpoint;
                 ShowList("",entries);
                 if (Directory.Exists(Path.Combine(Local.Root,"edits")) && Directory.GetDirectories(Local.Area("edits")).Length > 0)

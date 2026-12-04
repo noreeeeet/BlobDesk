@@ -9,20 +9,26 @@ namespace BlobDesk
 {
     internal sealed class Identity
     {
-        public readonly string Tenant;
+        public string Tenant { get; private set; }
         public string Actor { get; private set; }
         public string ObjectId { get; private set; }
         private string token;
         private DateTime expires;
 
-        public Identity(string tenant)
+        private readonly Func<string,ProcessStartInfo> cli;
+
+        public Identity(string tenant) : this(tenant, Cli) {}
+
+        internal Identity(string tenant, Func<string,ProcessStartInfo> cli)
         {
+            this.cli = cli;
+            if (String.IsNullOrWhiteSpace(tenant)) return;
             Guid id;
             if (!Guid.TryParse(tenant, out id)) throw new ArgumentException("テナント ID (GUID) を入力してください。");
             Tenant = id.ToString();
         }
 
-        private ProcessStartInfo Cli(string arguments)
+        private static ProcessStartInfo Cli(string arguments)
         {
             foreach (var folder in new[]{Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86})
             {
@@ -35,7 +41,8 @@ namespace BlobDesk
 
         public void Login()
         {
-            var info = Cli("login --tenant " + Tenant + " --allow-no-subscriptions --output none");
+            string tenantOption = Tenant == null ? "" : " --tenant " + Tenant;
+            var info = cli("login" + tenantOption + " --allow-no-subscriptions --output none");
             using (var p = Process.Start(info))
             {
                 p.WaitForExit();
@@ -75,19 +82,34 @@ namespace BlobDesk
             lock (this)
             {
                 if (token != null && DateTime.UtcNow.AddMinutes(5) < expires) return token;
-                var info = Cli("account get-access-token --resource https://storage.azure.com/ --tenant " + Tenant + " --query accessToken -o tsv --only-show-errors");
-                info.CreateNoWindow = true;
-                info.RedirectStandardOutput = info.RedirectStandardError = true;
-                using (var p = Process.Start(info))
+                if (Tenant == null)
                 {
-                    var output = p.StandardOutput.ReadToEndAsync();
-                    var errors = p.StandardError.ReadToEndAsync();
-                    if (!p.WaitForExit(60000)) { p.Kill(); throw new IOException("Azure CLI の応答がタイムアウトしました。"); }
-                    errors.GetAwaiter().GetResult();
-                    if (p.ExitCode != 0) throw new IOException("認証を更新できません。「接続設定」からサインインしてください。");
-                    AcceptUserToken(output.Result.Trim());
-                    return token;
+                    const string message = "テナント ID を自動取得できません。「接続設定」でサインインするか、接続先のテナント ID を入力してください。";
+                    string current = ReadCli("account show --query tenantId -o tsv --only-show-errors", message);
+                    Guid id;
+                    if (!Guid.TryParse(current, out id) || id == Guid.Empty) throw new IOException(message);
+                    Tenant = id.ToString();
                 }
+                string fresh = ReadCli("account get-access-token --resource https://storage.azure.com/ --tenant " + Tenant + " --query accessToken -o tsv --only-show-errors",
+                    "認証を更新できません。「接続設定」からサインインしてください。");
+                AcceptUserToken(fresh);
+                return token;
+            }
+        }
+
+        private string ReadCli(string arguments, string failure)
+        {
+            var info = cli(arguments);
+            info.CreateNoWindow = true;
+            info.RedirectStandardOutput = info.RedirectStandardError = true;
+            using (var p = Process.Start(info))
+            {
+                var output = p.StandardOutput.ReadToEndAsync();
+                var errors = p.StandardError.ReadToEndAsync();
+                if (!p.WaitForExit(60000)) { p.Kill(); throw new IOException("Azure CLI の応答がタイムアウトしました。"); }
+                errors.GetAwaiter().GetResult();
+                if (p.ExitCode != 0) throw new IOException(failure);
+                return output.GetAwaiter().GetResult().Trim();
             }
         }
     }

@@ -7,8 +7,8 @@ Windows x64 用のファイル受け渡しツールです。配布 ZIP を展開
 1. 管理者が、階層型名前空間が無効なストレージアカウントに、受け渡し用の非公開コンテナーを用意します。各ユーザーまたは利用者グループに、そのコンテナーのスコープで **ストレージ BLOB データ共同作成者** を割り当てます。端末から Blob の HTTPS エンドポイントと Entra の認証先への通信が必要です。[Blob のデータアクセスとロール](https://learn.microsoft.com/en-us/azure/storage/blobs/authorize-data-operations-cli)
 2. 更新前・削除前のデータを 90 日保管する場合は、運用開始前に下記の「90 日の履歴保持」を設定します。本人確認に使う Azure の監査記録は「誰が操作したかの確認」の手順で有効にします。
 3. 各端末に .NET Framework 4.8 と Windows MSI 版の Azure CLI を用意します。CLI は標準インストール先に対応しています。インストールには `winget install --exact --id Microsoft.AzureCLI` も使えます。[Azure CLI の配布元](https://learn.microsoft.com/en-us/cli/azure/install-azure-cli-windows)
-4. `BlobDesk.exe` を起動し、コンテナー URL とテナント ID を入力します。URL の例は `https://examplestorage.blob.core.windows.net/exchange` です。「ユーザーを選んでサインインする」にチェックして、自分の業務アカウントを選択します。Azure CLI にすでにサインインしている場合はチェックを外して接続できます。
-5. 接続後は画面上部にユーザーとコンテナーが表示されます。接続に成功した URL とテナント ID を Windows ユーザーごとに保存し、次回の起動時に再接続します。トークンの取得と更新には Azure CLI のサインイン状態を利用します。BlobDesk の設定ファイルには認証情報を保存しません。
+4. `BlobDesk.exe` を起動し、コンテナー URL（例 `https://examplestorage.blob.core.windows.net/exchange`）を入力します。**テナント ID は空欄で接続できます。** 業務アカウントでサインインすると、Azure CLI で現在選択されているテナントを自動取得します。すでにサインインしている場合は「ユーザーを選んでサインインする」のチェックを外せます。別の組織のコンテナーに接続する場合は、そのテナント ID を指定できます。
+5. 接続後は画面上部にユーザーとコンテナーが表示されます。接続に成功した URL とテナントの指定方法を Windows ユーザーごとに保存します。空欄なら次回の接続時にも自動取得します。以前のバージョンで保存したテナント ID も利用でき、接続設定でその欄を空にすると自動取得に切り替わります。認証情報は設定ファイルに保存しません。
 
 ## ファイル操作
 

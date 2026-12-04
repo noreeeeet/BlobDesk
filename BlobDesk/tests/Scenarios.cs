@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Drawing;
 using System.Linq;
@@ -31,9 +33,53 @@ namespace BlobDesk
         {
             using (var data = new MemoryStream()) { s.Download(item,data); return Encoding.UTF8.GetString(data.ToArray()); }
         }
+        static void CheckTenantDiscovery()
+        {
+            string tenant = Guid.NewGuid().ToString();
+            string result = tenant.ToUpperInvariant();
+            string token = TestToken(tenant, Guid.NewGuid().ToString(), "user_impersonation");
+            var commands = new List<string>();
+            Func<string,ProcessStartInfo> cli = command =>
+            {
+                commands.Add(command);
+                string output = command.StartsWith("account show ") ? result :
+                    command.StartsWith("account get-access-token ") ? token : "";
+                return new ProcessStartInfo(Application.ExecutablePath, "--mock-cli " + output) {UseShellExecute=false, CreateNoWindow=true};
+            };
+            var automatic = new Identity("  ", cli);
+            automatic.Login();
+            Check(automatic.Token()==token && automatic.Tenant==tenant, "resolve tenant after sign-in");
+            Check(commands.SequenceEqual(new[]{"login --allow-no-subscriptions --output none",
+                "account show --query tenantId -o tsv --only-show-errors",
+                "account get-access-token --resource https://storage.azure.com/ --tenant "+tenant+" --query accessToken -o tsv --only-show-errors"}),
+                "CLI sign-in, discovery and tenant-pinned token order");
+            Check(automatic.Token()==token && commands.Count==3, "reuse resolved session");
+            commands.Clear();
+            var manual = new Identity(tenant, cli);
+            manual.Login();
+            Check(manual.Token()==token && commands.Count==2 && commands[0].StartsWith("login --tenant "+tenant),
+                "manual and saved tenants bypass discovery");
+            commands.Clear();
+            result = "invalid-tenant";
+            Fails<IOException>(()=>new Identity("",cli).Token());
+            Check(commands.Count==1 && commands[0].StartsWith("account show"), "reject malformed CLI output before token request");
+            result = "exit-error";
+            Fails<IOException>(()=>new Identity("",cli).Token());
+            result = Guid.NewGuid().ToString();
+            Fails<IOException>(()=>new Identity("",cli).Token());
+            result = tenant;
+            Check(new Identity("",cli).Token()==token, "use existing CLI sign-in");
+        }
         [STAThread]
         static void Main(string[] args)
         {
+            if (args[0]=="--mock-cli")
+            {
+                if (args.Length > 1 && args[1]=="exit-error") Environment.ExitCode=1;
+                else if (args.Length > 1) Console.WriteLine(args[1]);
+                return;
+            }
+            CheckTenantDiscovery();
             var s = new Storage(new Uri(args[0]));
             var other = new Storage(new Uri(args[0]));
             var files = new Files(s);

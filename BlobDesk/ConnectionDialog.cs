@@ -39,7 +39,7 @@ namespace BlobDesk
             var rows = new Control[] {
                 new Label { Text = "Blob コンテナー URL" }, address,
                 new Label { Text = "https://アカウント名.blob.core.windows.net/コンテナー名" },
-                new Label { Text = "Microsoft Entra テナント ID" }, tenant, login,
+                new Label { Text = "テナント ID（任意・空欄なら Azure CLI から自動取得）" }, tenant, login,
                 new Label { Text = "90 日の履歴保持には、Azure 側で Blob の論理削除の設定が必要です。" }
             };
             for (int i = 0; i < rows.Length; i++)
